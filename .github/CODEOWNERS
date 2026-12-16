@@ -1,0 +1,6 @@
+* @Survicate/mobile-surveys-maintainers
+Dockerfile* @Survicate/devops
+.dockerignore @Survicate/devops
+buildspec*.yml @Survicate/devops
+/.github/workflows/ @Survicate/devops
+/.github/CODEOWNERS @Survicate/devops
