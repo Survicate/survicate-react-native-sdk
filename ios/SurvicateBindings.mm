@@ -1,4 +1,5 @@
 #import "SurvicateBindings.h"
+#import "SurvicateBridgeIntegration.h"
 #import <Survicate/Survicate-Swift.h>
 #import <CoreText/CoreText.h>
 
@@ -26,9 +27,42 @@ static NSString* postScriptNameForPath(NSString *relativePath)
     return postScriptName ?: @"";
 }
 
+static NSDictionary* questionAnsweredBody(QuestionAnsweredEvent *event)
+{
+    return @{
+        @"surveyId": event.surveyId,
+        @"surveyName": event.surveyName,
+        @"visitorUuid": event.visitorUUID,
+        @"responseUuid": event.responseUUID,
+        @"questionId": @(event.questionID),
+        @"question": event.question,
+        @"answerValue": event.answer.value ?: [NSNull null],
+        @"answerId": event.answer.id ?: [NSNull null],
+        @"answerType": event.answer.type ?: [NSNull null],
+        @"answerIds": event.answer.ids ?: @[],
+        @"panelAnswerUrl": event.panelAnswerUrl,
+    };
+}
+
+static NSDictionary* integrationBody(NSString *providerName, NSDictionary *event)
+{
+    NSMutableDictionary *body = [event mutableCopy];
+    body[@"providerName"] = providerName;
+    return body;
+}
+
 @implementation SurvicateBindings
 {
     bool hasListeners;
+    NSMutableDictionary<NSString *, SurvicateBridgeIntegration *> *integrations;
+}
+
+- (instancetype)init
+{
+    if (self = [super init]) {
+        integrations = [NSMutableDictionary dictionary];
+    }
+    return self;
 }
 
 - (dispatch_queue_t)methodQueue
@@ -66,6 +100,43 @@ RCT_EXPORT_METHOD(setUserTrait:(NSString *)traitName traitValue:(NSString *)trai
 RCT_EXPORT_METHOD(initializeSdk)
 {
     [[SurvicateSdk shared] initialize];
+    if (hasListeners) {
+        [[SurvicateSdk shared] addListener:self];
+    }
+    for (SurvicateBridgeIntegration *integration in integrations.allValues) {
+        [[SurvicateSdk shared] addListener:integration];
+    }
+}
+
+RCT_EXPORT_METHOD(registerIntegration:(NSString *)providerName)
+{
+    if (integrations[providerName]) return;
+
+    __weak __typeof(self) weakSelf = self;
+    SurvicateBridgeIntegration *integration = [[SurvicateBridgeIntegration alloc]
+        initWithProviderName:providerName
+        onSurveyEvent:^(NSString *eventName, NSString *surveyId) {
+            [weakSelf sendIntegrationEvent:eventName body:integrationBody(providerName, @{@"surveyId": surveyId})];
+        }
+        onQuestionAnswered:^(QuestionAnsweredEvent *event) {
+            [weakSelf sendIntegrationEvent:@"onIntegrationQuestionAnswered" body:integrationBody(providerName, questionAnsweredBody(event))];
+        }];
+    integrations[providerName] = integration;
+    [[SurvicateSdk shared] addListener:integration];
+}
+
+RCT_EXPORT_METHOD(unregisterIntegration:(NSString *)providerName)
+{
+    SurvicateBridgeIntegration *integration = integrations[providerName];
+    if (!integration) return;
+
+    [integrations removeObjectForKey:providerName];
+    [[SurvicateSdk shared] removeListener:integration];
+}
+
+RCT_EXPORT_METHOD(setIntegrationPayload:(NSString *)providerName payload:(NSDictionary *)payload)
+{
+    integrations[providerName].payload = payload;
 }
 
 RCT_EXPORT_METHOD(reset)
@@ -119,7 +190,23 @@ RCT_EXPORT_METHOD(setFonts:(NSDictionary *)fontSystem)
 }
 
 - (NSArray<NSString*> *)supportedEvents {
-    return @[@"onQuestionAnswered", @"onSurveyClosed", @"onSurveyCompleted", @"onSurveyDisplayed"];
+    return @[@"onQuestionAnswered", @"onSurveyClosed", @"onSurveyCompleted", @"onSurveyDisplayed",
+             @"onIntegrationSurveyDisplayed", @"onIntegrationQuestionAnswered",
+             @"onIntegrationSurveyCompleted", @"onIntegrationSurveyClosed"];
+}
+
+- (void)sendIntegrationEvent:(NSString *)name body:(NSDictionary *)body {
+    if (!hasListeners) return;
+    [self sendEventWithName:name body:body];
+}
+
+- (void)invalidate {
+    NSArray<SurvicateBridgeIntegration *> *registered = integrations.allValues;
+    [integrations removeAllObjects];
+    for (SurvicateBridgeIntegration *integration in registered) {
+        [[SurvicateSdk shared] removeListener:integration];
+    }
+    [super invalidate];
 }
 
 - (void)startObserving {
@@ -139,20 +226,7 @@ RCT_EXPORT_METHOD(setFonts:(NSDictionary *)fontSystem)
 
 - (void)questionAnswered:(QuestionAnsweredEvent * _Nonnull)event {
     if (!hasListeners) return;
-    [self sendEventWithName:@"onQuestionAnswered" body:
-         @{@"surveyId": event.surveyId,
-           @"surveyName": event.surveyName,
-           @"visitorUuid": event.visitorUUID,
-           @"responseUuid": event.responseUUID,
-           @"questionId": @(event.questionID),
-           @"question": event.question,
-           @"answerValue": event.answer.value ?: [NSNull null],
-           @"answerId": event.answer.id ?: [NSNull null],
-           @"answerType": event.answer.type ?: [NSNull null],
-           @"answerIds": event.answer.ids ?: @[],
-           @"panelAnswerUrl": event.panelAnswerUrl,
-         }
-    ];
+    [self sendEventWithName:@"onQuestionAnswered" body:questionAnsweredBody(event)];
 }
 
 - (void)surveyCompletedWithEvent:(SurveyCompletedEvent * _Nonnull)event {

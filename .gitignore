@@ -43,3 +43,5 @@ buck-out/
 
 # generated files by bob
 lib/
+
+survicate-ios-sdk/

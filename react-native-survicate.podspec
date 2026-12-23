@@ -1,6 +1,9 @@
 require "json"
+require File.join(__dir__, "ios", "survicate_ios_sdk")
 
 package = JSON.parse(File.read(File.join(__dir__, "package.json")))
+survicate_ios_sdk_version = SurvicateIosSdk.version(__dir__)
+survicate_ios_sdk_sha256 = "8ad0fe7426ee0e223acb88d5f7a0275c774a67b741c5f9b2b660b00413b4e833"
 folly_compiler_flags = '-DFOLLY_NO_CONFIG -DFOLLY_MOBILE=1 -DFOLLY_USE_LIBCPP=1 -Wno-comma -Wno-shorten-64-to-32'
 
 Pod::Spec.new do |s|
@@ -21,7 +24,12 @@ Pod::Spec.new do |s|
   s.requires_arc = true
 
   s.dependency "React"
-  s.dependency "Survicate", "10.0.1"
+  s.vendored_frameworks = SurvicateIosSdk.install_xcframework(
+    version: survicate_ios_sdk_version,
+    sha256: survicate_ios_sdk_sha256,
+    package_root: __dir__
+  )
+  s.pod_target_xcconfig = { "OTHER_LDFLAGS" => '$(inherited) -framework "Survicate"' }
   # ...
   # s.dependency "..."
   
