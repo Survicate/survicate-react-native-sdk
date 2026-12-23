@@ -25,4 +25,7 @@ public abstract class SurvicateModule extends ReactContextBaseJavaModule {
     public abstract void setThemeMode(String themeMode);
     public abstract void setFonts(ReadableMap fontSystem);
     public abstract void setResponseAttributes(ReadableArray attributes);
+    public abstract void registerIntegration(String providerName);
+    public abstract void unregisterIntegration(String providerName);
+    public abstract void setIntegrationPayload(String providerName, ReadableMap payload);
 }

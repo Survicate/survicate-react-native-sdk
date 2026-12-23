@@ -16,6 +16,9 @@ export interface Spec extends TurboModule {
   setThemeMode(themeMode: string): void;
   setFonts(fontSystem: Object): void;
   setResponseAttributes(attributes: ReadonlyArray<{ name: string; value: string; provider: string | null }>): void;
+  registerIntegration(providerName: string): void;
+  unregisterIntegration(providerName: string): void;
+  setIntegrationPayload(providerName: string, payload: Object): void;
 }
 
 export default TurboModuleRegistry.get<Spec>("SurvicateBindings");

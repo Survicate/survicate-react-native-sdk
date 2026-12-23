@@ -5,7 +5,7 @@ Integrate Survicate into your React Native application to collect user feedback 
 ## Requirements:
 - iOS at least on version 15.0
 - Android at least on version 5
-- React Native at least on version 0.60.0
+- React Native 0.75 or higher is recommended
 
 ## Installation
 This package can be installed using npm or yarn. If you're using Expo, follow the Expo-specific instructions.
@@ -40,6 +40,10 @@ expo install @survicate/react-native-survicate
 	</dict>
 ```
 - run command `pod install` in your `ios` directory
+
+`pod install` downloads the Survicate iOS SDK. If your `Podfile` contains `pod 'Survicate'`, remove it.
+
+Apps that use Swift Package Manager (the default from React Native 0.89) don't need `pod install`.
 
 ### Configuring Survicate Bindings for Android
 
