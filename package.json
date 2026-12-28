@@ -52,7 +52,7 @@
   "peerDependencies": {
     "expo": ">=49",
     "react": ">=16.8.6",
-    "react-native": ">=0.60.0"
+    "react-native": ">=0.75.0"
   },
   "peerDependenciesMeta": {
     "expo": {

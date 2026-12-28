@@ -57,6 +57,11 @@ static NSDictionary* integrationBody(NSString *providerName, NSDictionary *event
     NSMutableDictionary<NSString *, SurvicateBridgeIntegration *> *integrations;
 }
 
++ (BOOL)requiresMainQueueSetup
+{
+    return NO;
+}
+
 - (instancetype)init
 {
     if (self = [super init]) {

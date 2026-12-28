@@ -19,9 +19,13 @@ module SurvicateIosSdk
     sdk_root = File.join(package_root, SDK_DIRECTORY)
     destination = File.join(sdk_root, version)
 
-    unless installed?(destination)
-      extract(cached_zip(version, sha256), destination)
-      remove_other_versions(sdk_root, version)
+    FileUtils.mkdir_p(sdk_root)
+    File.open(sdk_root) do |lock|
+      lock.flock(File::LOCK_EX)
+      unless installed?(destination)
+        extract(cached_zip(version, sha256), destination)
+        remove_other_versions(sdk_root, version)
+      end
     end
 
     File.join(SDK_DIRECTORY, version, FRAMEWORK_NAME)
