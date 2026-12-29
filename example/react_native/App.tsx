@@ -107,6 +107,25 @@ const App = () => {
     return subscription;
   }, [sdkInitialized, appendLog]);
 
+  useEffect(() => {
+    const providerName = "uxcam";
+    const removeIntegration = Survicate.addIntegration({
+      providerName,
+      onSurveyDisplayed: (event: SurveyDisplayedEvent) =>
+        appendLog("integration onSurveyDisplayed", event),
+      onQuestionAnswered: (event: QuestionAnsweredEvent) =>
+        appendLog("integration onQuestionAnswered", event),
+      onSurveyClosed: (event: SurveyClosedEvent) =>
+        appendLog("integration onSurveyClosed", event),
+      onSurveyCompleted: (event: SurveyCompletedEvent) =>
+        appendLog("integration onSurveyCompleted", event),
+    });
+    Survicate.setIntegrationPayload(providerName, {
+      uxcam_url: "https://example.com/session",
+    });
+    return removeIntegration;
+  }, [appendLog]);
+
   const addEventProp = () => {
     if (!propKey) return;
     setEventProps((prev) => {

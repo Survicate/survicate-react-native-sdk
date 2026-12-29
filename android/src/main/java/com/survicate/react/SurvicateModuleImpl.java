@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.HashMap;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class SurvicateModuleImpl extends SurvicateModule {
 
@@ -24,6 +25,8 @@ public class SurvicateModuleImpl extends SurvicateModule {
 
     private final ReactApplicationContext reactContext;
     private final SurvicateRNEventListener eventListener;
+
+    private final Map<String, SurvicateBridgeIntegration> integrations = new ConcurrentHashMap<>();
 
     private int listenerCount = 0;
     private boolean isInitialized = false;
@@ -91,6 +94,46 @@ public class SurvicateModuleImpl extends SurvicateModule {
     public void initializeSdk() {
         Survicate.init(reactContext);
         isInitialized = true;
+        for (SurvicateBridgeIntegration integration : integrations.values()) {
+            Survicate.removeEventListener(integration);
+            Survicate.addEventListener(integration);
+        }
+    }
+
+    @ReactMethod
+    public void registerIntegration(String providerName) {
+        if (integrations.containsKey(providerName)) {
+            return;
+        }
+        SurvicateBridgeIntegration integration = new SurvicateBridgeIntegration(reactContext, providerName);
+        integrations.put(providerName, integration);
+        Survicate.addEventListener(integration);
+    }
+
+    @ReactMethod
+    public void unregisterIntegration(String providerName) {
+        SurvicateBridgeIntegration integration = integrations.remove(providerName);
+        if (integration != null) {
+            Survicate.removeEventListener(integration);
+        }
+    }
+
+    @ReactMethod
+    public void setIntegrationPayload(String providerName, ReadableMap payload) {
+        SurvicateBridgeIntegration integration = integrations.get(providerName);
+        if (integration != null) {
+            integration.setPayload(payload.toHashMap());
+        }
+    }
+
+    @Override
+    public void invalidate() {
+        Survicate.removeEventListener(eventListener);
+        for (SurvicateBridgeIntegration integration : integrations.values()) {
+            Survicate.removeEventListener(integration);
+        }
+        integrations.clear();
+        super.invalidate();
     }
 
     @ReactMethod

@@ -1,4 +1,4 @@
-import { NativeModules, NativeEventEmitter } from "react-native";
+import { NativeModules, NativeEventEmitter, Platform } from "react-native";
 
 const { SurvicateBindings } = NativeModules;
 
@@ -10,6 +10,8 @@ const survicate: any = isTurboModuleEnabled
   : SurvicateBindings;
 
 export class SurvicateIntegrations {}
+
+const activeIntegrations = new Map<string, number>();
 
 class Survicate {
   static integrations = new SurvicateIntegrations();
@@ -84,22 +86,7 @@ class Survicate {
     );
 
     const onQuestionAnsweredCallback = (nativeEvent: any) => {
-      let answer: SurvicateAnswer = {
-        type: nativeEvent.answerType,
-        id: nativeEvent.answerId,
-        ids: nativeEvent.answerIds,
-        value: nativeEvent.answerValue,
-      };
-      let event: QuestionAnsweredEvent = {
-        surveyId: nativeEvent.surveyId,
-        surveyName: nativeEvent.surveyName,
-        visitorUuid: nativeEvent.visitorUuid,
-        responseUuid: nativeEvent.responseUuid,
-        questionId: nativeEvent.questionId,
-        question: nativeEvent.question,
-        answer: answer,
-        panelAnswerUrl: nativeEvent.panelAnswerUrl,
-      };
+      const event = toQuestionAnsweredEvent(nativeEvent);
       if (listener.onQuestionAnswered !== undefined) {
         listener.onQuestionAnswered!(event);
       }
@@ -141,6 +128,96 @@ class Survicate {
     };
   }
   
+  /**
+   * Used by Survicate integration plugins, such as the UXCam plugin. Not intended for direct use in apps.
+   * To listen to survey events, use {@link addSurvicateEventListener}.
+   *
+   * @internal
+   */
+  static addIntegration(integration: SurvicateIntegration): () => void {
+    const { providerName } = integration;
+    const eventEmitter = new NativeEventEmitter(
+      Platform.OS === "ios" ? survicate : undefined
+    );
+    const subscriptions = [
+      eventEmitter.addListener(
+        "onIntegrationSurveyDisplayed",
+        (nativeEvent: any) => {
+          if (nativeEvent.providerName === providerName) {
+            integration.onSurveyDisplayed?.({ surveyId: nativeEvent.surveyId });
+          }
+        }
+      ),
+      eventEmitter.addListener(
+        "onIntegrationQuestionAnswered",
+        (nativeEvent: any) => {
+          if (nativeEvent.providerName === providerName) {
+            integration.onQuestionAnswered?.(
+              toQuestionAnsweredEvent(nativeEvent)
+            );
+          }
+        }
+      ),
+      eventEmitter.addListener(
+        "onIntegrationSurveyCompleted",
+        (nativeEvent: any) => {
+          if (nativeEvent.providerName === providerName) {
+            integration.onSurveyCompleted?.({ surveyId: nativeEvent.surveyId });
+          }
+        }
+      ),
+      eventEmitter.addListener(
+        "onIntegrationSurveyClosed",
+        (nativeEvent: any) => {
+          if (nativeEvent.providerName === providerName) {
+            integration.onSurveyClosed?.({ surveyId: nativeEvent.surveyId });
+          }
+        }
+      ),
+    ];
+
+    const activeCount = activeIntegrations.get(providerName) ?? 0;
+    activeIntegrations.set(providerName, activeCount + 1);
+    if (activeCount === 0) {
+      survicate.registerIntegration(providerName);
+    }
+
+    let isRemoved = false;
+    return () => {
+      if (isRemoved) {
+        return;
+      }
+      isRemoved = true;
+      subscriptions.forEach((subscription) => subscription.remove());
+
+      const remaining = (activeIntegrations.get(providerName) ?? 1) - 1;
+      if (remaining > 0) {
+        activeIntegrations.set(providerName, remaining);
+      } else {
+        activeIntegrations.delete(providerName);
+        survicate.unregisterIntegration(providerName);
+      }
+    };
+  }
+
+  /**
+   * Used by Survicate integration plugins. Not intended for direct use in apps.
+   *
+   * @internal
+   */
+  static setIntegrationPayload(
+    providerName: string,
+    payload: Record<string, string>
+  ): void {
+    const values: Record<string, string> = {};
+    Object.entries(payload).forEach(([key, value]) => {
+      if (value != null) {
+        values[key] = String(value);
+      }
+    });
+    survicate.setIntegrationPayload(providerName, values);
+  }
+
   /**
    * Sets the preferred locale used for survey translations and targeting filters.
    * The specified locale takes priority over the device's default locale.
@@ -203,6 +280,25 @@ class Survicate {
     }));
     survicate.setResponseAttributes(mapped);
   }
+}
+
+function toQuestionAnsweredEvent(nativeEvent: any): QuestionAnsweredEvent {
+  const answer: SurvicateAnswer = {
+    type: nativeEvent.answerType,
+    id: nativeEvent.answerId,
+    ids: nativeEvent.answerIds,
+    value: nativeEvent.answerValue,
+  };
+  return {
+    surveyId: nativeEvent.surveyId,
+    surveyName: nativeEvent.surveyName,
+    visitorUuid: nativeEvent.visitorUuid,
+    responseUuid: nativeEvent.responseUuid,
+    questionId: nativeEvent.questionId,
+    question: nativeEvent.question,
+    answer,
+    panelAnswerUrl: nativeEvent.panelAnswerUrl,
+  };
 }
 
 function formatDateToTimeZoneIso(date: Date): string {
@@ -273,6 +369,15 @@ export interface SurvicateEventListener {
   onQuestionAnswered?: (event: QuestionAnsweredEvent) => void;
   onSurveyCompleted?: (event: SurveyCompletedEvent) => void;
   onSurveyClosed?: (event: SurveyClosedEvent) => void;
+}
+
+/**
+ * Used by Survicate integration plugins. Not intended for direct use in apps.
+ *
+ * @internal
+ */
+export interface SurvicateIntegration extends SurvicateEventListener {
+  providerName: string;
 }
 
 export enum ThemeMode {
